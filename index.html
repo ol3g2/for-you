@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>for you</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0a0a0a;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="heartCanvas"></canvas>
+  <script>
+    const canvas = document.getElementById("heartCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      time: 0,
+      interacting: false,
+      currentSpeedMultiplier: 1,
+      currentGlowIntensity: 1,
+      currentPulseRate: 1.2
+    };
+
+    let trailCanvas = document.createElement("canvas");
+    let trailCtx = trailCanvas.getContext("2d");
+    let lastTimestamp = 0;
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
+      trailCanvas.width = canvas.width;
+      trailCanvas.height = canvas.height;
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    function heartX(t) { return 16 * Math.pow(Math.sin(t), 3); }
+    function heartY(t) { return -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)); }
+    function lerp(a,b,t){return a+(b-a)*t;}
+
+    function render(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min((timestamp - lastTimestamp)/1000, 0.05);
+      lastTimestamp = timestamp;
+
+      // Update state
+      const targetSpeed = state.interacting ? 2.5 : 1;
+      const targetGlow  = state.interacting ? 1.3 : 1;
+      const targetPulse = state.interacting ? 1.6 : 1.2;
+      const transitionSpeed = state.interacting ? 8 : 3;
+
+      state.currentSpeedMultiplier = lerp(state.currentSpeedMultiplier, targetSpeed, 1 - Math.exp(-transitionSpeed*dt));
+      state.currentGlowIntensity   = lerp(state.currentGlowIntensity,   targetGlow, 1 - Math.exp(-transitionSpeed*dt));
+      state.currentPulseRate       = lerp(state.currentPulseRate,       targetPulse, 1 - Math.exp(-transitionSpeed*dt));
+      state.time += dt * state.currentSpeedMultiplier;
+
+      const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2;
+      const pulsePhase = state.time * state.currentPulseRate * Math.PI * 2;
+      const pulse = 1 + 0.05 * Math.sin(pulsePhase) + 0.02 * Math.sin(pulsePhase*2 + 0.5);
+      const baseScale = Math.min(w,h)/50;
+      const scale = baseScale * pulse;
+
+      // Fade trails
+      trailCtx.globalCompositeOperation = "source-over";
+      trailCtx.fillStyle = `rgba(10,10,10,${0.08 + dt*2})`;
+      trailCtx.fillRect(0,0,w,h);
+
+      // Draw heart segments
+      const segments = 600;
+      const traceProgress = (state.time % 4)/4;
+      const visibleSegments = Math.floor(segments*Math.min(traceProgress*1.5,1));
+      const phaseShift = state.time*0.1;
+
+      trailCtx.globalCompositeOperation = "lighter";
+      for(let i=0;i<visibleSegments-1;i++){
+        const t1 = (i/segments)*Math.PI*2 + phaseShift;
+        const t2 = ((i+1)/segments)*Math.PI*2 + phaseShift;
+        const x1 = cx + heartX(t1)*scale, y1 = cy + heartY(t1)*scale;
+        const x2 = cx + heartX(t2)*scale, y2 = cy + heartY(t2)*scale;
+        const thicknessVariation = 1 + 0.1*Math.sin(i*0.3 + state.time*5);
+        const lineWidth = (1.5 + Math.sin(i*0.05)*0.5)*thicknessVariation;
+        const segmentAlpha = Math.min(1,(i/visibleSegments)*2,((visibleSegments-i)/visibleSegments)*3);
+        trailCtx.beginPath();
+        trailCtx.moveTo(x1,y1); trailCtx.lineTo(x2,y2);
+        trailCtx.strokeStyle = `rgba(255,0,51,${0.6*segmentAlpha*state.currentGlowIntensity})`;
+        trailCtx.lineWidth = lineWidth;
+        trailCtx.lineCap = "round";
+        trailCtx.stroke();
+      }
+
+      // Main canvas
+      ctx.fillStyle = "#0a0a0a";
+      ctx.fillRect(0,0,w,h);
+
+      const radialGradient = ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*0.6);
+      radialGradient.addColorStop(0,"rgba(30,15,15,0.05)");
+      radialGradient.addColorStop(1,"rgba(10,10,10,0)");
+      ctx.fillStyle = radialGradient;
+      ctx.fillRect(0,0,w,h);
+
+      // Noise
+      if(Math.random()<0.3){
+        for(let i=0;i<50;i++){
+          ctx.fillStyle=`rgba(255,255,255,${Math.random()*0.008})`;
+          ctx.fillRect(Math.random()*w,Math.random()*h,1,1);
+        }
+      }
+
+      // Glow layers
+      ctx.save(); ctx.filter = `blur(${20*state.currentGlowIntensity}px)`; ctx.globalAlpha = 0.4*state.currentGlowIntensity; ctx.drawImage(trailCanvas,0,0); ctx.restore();
+      ctx.save(); ctx.filter = `blur(${8*state.currentGlowIntensity}px)`; ctx.globalAlpha = 0.6*state.currentGlowIntensity; ctx.drawImage(trailCanvas,0,0); ctx.restore();
+      ctx.save(); ctx.filter = `blur(1.5px)`; ctx.globalAlpha = 1; ctx.drawImage(trailCanvas,0,0); ctx.restore();
+
+      // Heart outline
+      ctx.save(); ctx.globalAlpha = 0.15*state.currentGlowIntensity; ctx.filter = `blur(${4*state.currentGlowIntensity}px)`;
+      ctx.beginPath();
+      for(let i=0;i<=segments;i++){
+        const t = (i/segments)*Math.PI*2;
+        const x = cx + heartX(t)*scale, y = cy + heartY(t)*scale;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = state.interacting ? "#ff1144" : "#ff0033";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Inner fill
+      ctx.save(); ctx.globalAlpha = 0.03*state.currentGlowIntensity; ctx.filter = `blur(15px)`;
+      ctx.beginPath();
+      for(let i=0;i<=segments;i++){
+        const t = (i/segments)*Math.PI*2;
+        const x = cx + heartX(t)*scale, y = cy + heartY(t)*scale;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.closePath();
+      ctx.fillStyle="#ff6688";
+      ctx.fill();
+      ctx.restore();
+
+      requestAnimationFrame(render);
+    }
+
+    // Interactions
+    canvas.addEventListener("mouseenter", ()=>state.interacting=true);
+    canvas.addEventListener("mouseleave", ()=>state.interacting=false);
+    canvas.addEventListener("mousedown", ()=>state.interacting=true);
+    canvas.addEventListener("mouseup", ()=>state.interacting=false);
+    canvas.addEventListener("touchstart", ()=>state.interacting=true);
+    canvas.addEventListener("touchend", ()=>state.interacting=false);
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
