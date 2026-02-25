@@ -40,7 +40,7 @@
     let lastTimestamp = 0;
 
     function resize() {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2); // cap DPR to 2
       canvas.width = window.innerWidth * dpr;
       canvas.height = window.innerHeight * dpr;
       canvas.style.width = window.innerWidth + "px";
@@ -84,7 +84,7 @@
       trailCtx.fillRect(0,0,w,h);
 
       // Draw heart segments
-      const segments = 600;
+      const segments = 200; // reduced for performance
       const traceProgress = (state.time % 4)/4;
       const visibleSegments = Math.floor(segments*Math.min(traceProgress*1.5,1));
       const phaseShift = state.time*0.1;
@@ -116,17 +116,17 @@
       ctx.fillStyle = radialGradient;
       ctx.fillRect(0,0,w,h);
 
-      // Noise
-      if(Math.random()<0.3){
-        for(let i=0;i<50;i++){
+      // Noise (reduced)
+      if(Math.random()<0.2){
+        for(let i=0;i<10;i++){
           ctx.fillStyle=`rgba(255,255,255,${Math.random()*0.008})`;
           ctx.fillRect(Math.random()*w,Math.random()*h,1,1);
         }
       }
 
-      // Glow layers
-      ctx.save(); ctx.filter = `blur(${20*state.currentGlowIntensity}px)`; ctx.globalAlpha = 0.4*state.currentGlowIntensity; ctx.drawImage(trailCanvas,0,0); ctx.restore();
-      ctx.save(); ctx.filter = `blur(${8*state.currentGlowIntensity}px)`; ctx.globalAlpha = 0.6*state.currentGlowIntensity; ctx.drawImage(trailCanvas,0,0); ctx.restore();
+      // Glow layers (reduced)
+      ctx.save(); ctx.filter = `blur(${10*state.currentGlowIntensity}px)`; ctx.globalAlpha = 0.4*state.currentGlowIntensity; ctx.drawImage(trailCanvas,0,0); ctx.restore();
+      ctx.save(); ctx.filter = `blur(${4*state.currentGlowIntensity}px)`; ctx.globalAlpha = 0.6*state.currentGlowIntensity; ctx.drawImage(trailCanvas,0,0); ctx.restore();
       ctx.save(); ctx.filter = `blur(1.5px)`; ctx.globalAlpha = 1; ctx.drawImage(trailCanvas,0,0); ctx.restore();
 
       // Heart outline
@@ -144,7 +144,7 @@
       ctx.restore();
 
       // Inner fill
-      ctx.save(); ctx.globalAlpha = 0.03*state.currentGlowIntensity; ctx.filter = `blur(15px)`;
+      ctx.save(); ctx.globalAlpha = 0.03*state.currentGlowIntensity; ctx.filter = `blur(10px)`; // reduced blur
       ctx.beginPath();
       for(let i=0;i<=segments;i++){
         const t = (i/segments)*Math.PI*2;
@@ -160,12 +160,8 @@
     }
 
     // Interactions
-    canvas.addEventListener("mouseenter", ()=>state.interacting=true);
-    canvas.addEventListener("mouseleave", ()=>state.interacting=false);
-    canvas.addEventListener("mousedown", ()=>state.interacting=true);
-    canvas.addEventListener("mouseup", ()=>state.interacting=false);
-    canvas.addEventListener("touchstart", ()=>state.interacting=true);
-    canvas.addEventListener("touchend", ()=>state.interacting=false);
+    ["mouseenter","mousedown","touchstart"].forEach(ev => canvas.addEventListener(ev, ()=>state.interacting=true));
+    ["mouseleave","mouseup","touchend","touchcancel"].forEach(ev => canvas.addEventListener(ev, ()=>state.interacting=false));
 
     requestAnimationFrame(render);
   </script>
